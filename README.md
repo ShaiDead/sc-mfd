@@ -11,6 +11,15 @@ This documentation covers version **1.2.3** (Android versionCode 6).
 
 > **Disclaimer:** SC MFD is an unofficial, fan-made project. It is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen, Roberts Space Industries and Cloud Imperium are trademarks of Cloud Imperium Rights LLC. All rights to the game and its content belong to their respective owners.
 
+## Download
+
+Get both files from the [latest release](https://github.com/ShaiDead/sc-mfd/releases/latest):
+
+- **`scmfd.apk`** — the Android app (Android 8.0 or newer).
+- **`scmfd-companion-win-x64.zip`** — the Windows PC companion (64-bit Windows, no separate .NET installation required).
+
+After downloading, follow [Installation and first run](#installation-and-first-run) to set up and pair the app.
+
 ## Requirements
 
 - A 64-bit Windows PC running **Star Citizen Alpha 5.0**, with telemetry and telemetry actions enabled. The released companion is self-contained, so it does not need a separate .NET installation.
@@ -226,16 +235,6 @@ dotnet publish ScMfd.Companion/ScMfd.Companion.csproj -c Release -r win-x64 --se
 ### Android app
 
 Requires JDK 17 and Android SDK 35.
-
-The binary Gradle wrapper JAR (`android/gradle/wrapper/gradle-wrapper.jar`) is not included in this repository. Before the first build, restore it once with a local Gradle 8.11.1 installation, which recreates the wrapper from the committed `gradle-wrapper.properties`:
-
-```bash
-cd android
-gradle wrapper --gradle-version 8.11.1
-chmod +x gradlew
-```
-
-Alternatively, run the same tasks with a locally installed Gradle 8.11.1 instead of `./gradlew`.
 
 ```bash
 cd android
