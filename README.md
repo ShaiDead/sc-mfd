@@ -20,6 +20,18 @@ Get both files from the [latest release](https://github.com/ShaiDead/sc-mfd/rele
 
 After downloading, follow [Installation and first run](#installation-and-first-run) to set up and pair the app.
 
+## Screenshots
+
+Rendered from the Android app (v1.2.3, default text size, demo mode, ASUS ROG Phone 5 landscape layout):
+
+| Ship | On Foot |
+| --- | --- |
+| ![Ship telemetry and quick controls](docs/screenshots/ship.jpg) | ![On Foot vitals and suit actions](docs/screenshots/on-foot.jpg) |
+
+| Custom Controls | Mining Calculator |
+| --- | --- |
+| ![Customizable controls grid](docs/screenshots/controls.jpg) | ![Alpha 5.0 mining and refinery calculator](docs/screenshots/mining.jpg) |
+
 ## Requirements
 
 - A 64-bit Windows PC running **Star Citizen Alpha 5.0**, with telemetry and telemetry actions enabled. The released companion is self-contained, so it does not need a separate .NET installation.
