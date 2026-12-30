@@ -18,6 +18,10 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -279,10 +283,61 @@ fun ShipScreen(state: MfdUiState, onTrigger: (String, Int?) -> Unit) {
                 }
             ) {
                 val spoolPct = ((v.qtSpoolPct + v.qtCalibrationPct) / 2f).coerceIn(0f, 100f).roundToInt()
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
-                    InlineMetric("Destination", v.qtDestination ?: "None", HudColors.Text, Modifier.weight(1.35f))
-                    InlineMetric("ETA", v.qtEtaSeconds?.let { it.roundToInt().toString() + "s" } ?: "—", HudColors.Blue, Modifier.weight(0.55f))
-                    InlineMetric("Spool", "$spoolPct%", HudColors.Blue, Modifier.weight(0.60f))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1.8f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(HudColors.Panel2)
+                            .border(1.dp, HudColors.Blue, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 10.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "ETA",
+                            color = HudColors.Text,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            maxLines = 1
+                        )
+                        QuantumEtaValue(
+                            text = v.qtEtaSeconds?.let { it.roundToInt().toString() + "s" } ?: "—",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(0.8f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(HudColors.Panel2)
+                            .border(1.dp, HudColors.Line, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        FitLine(
+                            text = "SPOOL",
+                            color = HudColors.Text,
+                            fontSize = 11.1.sp,
+                            fontFamily = FontFamily.Monospace,
+                            minScale = 0.25f
+                        )
+                        FitLine(
+                            text = "$spoolPct%",
+                            color = HudColors.Blue,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace,
+                            minScale = 0.25f
+                        )
+                    }
                 }
             }
         }
@@ -319,6 +374,40 @@ fun ShipScreen(state: MfdUiState, onTrigger: (String, Int?) -> Unit) {
                     HudActionButton("G-Safe", active = v.gSafe, modifier = Modifier.weight(1f)) { onTrigger("v_ifcs_toggle_gforce_safety", null) }
                     HudActionButton("Spd Lim", active = v.speedLimiter, modifier = Modifier.weight(1f)) { onTrigger("v_ifcs_speed_limiter_toggle", null) }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuantumEtaValue(text: String, modifier: Modifier = Modifier) {
+    Layout(
+        modifier = modifier.clipToBounds(),
+        content = {
+            Text(
+                text = text,
+                color = Color.White,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFamily = FontFamily.Monospace,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    ) { measurables, constraints ->
+        val placeable = measurables.single().measure(Constraints())
+        val scale = if (constraints.hasBoundedWidth && placeable.width > constraints.maxWidth)
+            constraints.maxWidth.toFloat() / placeable.width else 1f
+        val width = if (constraints.hasBoundedWidth) constraints.maxWidth else placeable.width
+        val height = kotlin.math.ceil(placeable.height * scale).toInt()
+        layout(width, height) {
+            placeable.placeWithLayer(
+                x = ((width - placeable.width * scale) / 2f).roundToInt(),
+                y = 0
+            ) {
+                scaleX = scale
+                scaleY = scale
+                transformOrigin = TransformOrigin(0f, 0f)
             }
         }
     }

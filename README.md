@@ -7,7 +7,7 @@ SC MFD turns an Android phone into a second screen and control panel for Star Ci
 - **Windows companion** (`ScMfdCompanion.exe`): a system-tray app written in C# for .NET 8. It reads the game's local telemetry API and sends actions back to the game.
 - **Android app** (`scmfd.apk`): a landscape app written in Kotlin with Jetpack Compose, connected to the companion over the local network.
 
-This documentation covers version **1.2.3** (Android versionCode 6).
+This documentation covers version **1.2.4** (Android versionCode 7).
 
 > **Disclaimer:** SC MFD is an unofficial, fan-made project. It is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen, Roberts Space Industries and Cloud Imperium are trademarks of Cloud Imperium Rights LLC. All rights to the game and its content belong to their respective owners.
 
@@ -22,7 +22,7 @@ After downloading, follow [Installation and first run](#installation-and-first-r
 
 ## Screenshots
 
-Rendered from the Android app (v1.2.3, default text size, demo mode, ASUS ROG Phone 5 landscape layout):
+Rendered from the Android app (Ship: v1.2.4; other tabs: v1.2.3; default text size, demo mode, ASUS ROG Phone 5 landscape layout):
 
 | Ship | On Foot |
 | --- | --- |
@@ -321,6 +321,7 @@ SC MFD is an unofficial, fan-made project. It is not endorsed by or affiliated w
 
 ## Changelog
 
+- **1.2.4** (versionCode 7): removed the unused Destination field from the Quantum Drive panel on the Ship tab. ETA is now shown in a larger, bold, high-contrast readout that automatically shrinks to fit; drive state and Spool remain available.
 - **1.2.3** (versionCode 6): larger default text across the app (about 18% bigger than 1.2.2; the smallest labels were raised to at least about 13 sp). New Text size slider in Settings, 90–150%, where 100% is the new default; it multiplies the Android font-size setting, is saved, and applies immediately. Layouts were adjusted so larger text fits or scrolls: auto-shrinking button and readout text, scrollable panels, shield face percentages moved outside the ring, and Quick Suit Actions moved above Tracked Contract on On Foot.
 - **1.2.2** (versionCode 5): fixed auto-switch from On Foot to Ship when sitting in a seat. The switch no longer depends on the vehicle frame being present on the same telemetry frame as the seated state, and it also reacts to seat enter/leave events, including compact names. A manual tab choice stays until the next seat transition.
 - **1.2.1** (versionCode 4): landscape layout fixes for ROG Phone 5 (horizontal navigation rail labels, visible Quantum Drive panel on Ship tab, visible contract objectives on On Foot, unclipped Landing Helper warning banner, HP alert pill integrated into the top status bar, tighter Mining/Stats spacing).
