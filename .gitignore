@@ -1,0 +1,57 @@
+# Private signing material - never commit
+signing/
+*.jks
+*.keystore
+*.pfx
+*.p12
+*.pem
+*.key
+keystore.properties
+!keystore.properties.example
+
+# Release artifacts
+release/
+publish/
+*.apk
+*.aab
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+build/
+.gradle/
+local.properties
+android/local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+*.swp
+
+# .NET
+companion/**/bin/
+companion/**/obj/
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# OS clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temp files
+*.log
+logs/
+*.tmp
+*~
