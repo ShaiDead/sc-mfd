@@ -35,6 +35,7 @@ fun MiningScreen(state: MfdUiState, vm: MfdViewModel) {
     var showSources by remember { mutableStateOf(false) }
     var quality by remember(ore.name) { mutableStateOf("") }
     var compare by remember { mutableStateOf(false) }
+    var systemFilter by remember { mutableStateOf("All") }
 
     fun key(kind: String, scope: String) = kind + ":" + scope
     fun value(kind: String, scope: String): String? = saved.values[key(kind, scope)]
@@ -158,6 +159,59 @@ fun MiningScreen(state: MfdUiState, vm: MfdViewModel) {
                     } else if (result == null) {
                         Text("Enter valid non-negative values. Base yield must be between 0 and 100%.", color = HudColors.Red, fontSize = 12.sp)
                     } else {
+                        Text("Best refineries for " + ore.name + " (5.0)", color = HudColors.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf("All", "Stanton", "Pyro", "Nyx").forEach { sys ->
+                                FilterChip(
+                                    selected = systemFilter == sys,
+                                    onClick = { systemFilter = sys },
+                                    label = { Text(sys, fontSize = 11.1.sp) }
+                                )
+                            }
+                        }
+                        val bestRefineries = MiningCalculator.bestRefineriesForOre(data.stations, ore.name, systemFilter)
+                        if (bestRefineries.isEmpty()) {
+                            ResultLine("Best refinery", "—")
+                            Note("No 5.0 refinery yield bonus data for " + ore.name + (if (systemFilter != "All") " in " + systemFilter else "") + ".")
+                        } else {
+                            bestRefineries.take(4).forEach { entry ->
+                                val bonusSign = if (entry.bonusPct > 0) "+" else ""
+                                val bonusColor = when {
+                                    entry.bonusPct > 0 -> HudColors.Green
+                                    entry.bonusPct < 0 -> HudColors.Red
+                                    else -> HudColors.Dim
+                                }
+                                Surface(
+                                    onClick = { vm.updateMining { it.copy(stationId = entry.station.id) } },
+                                    color = if (station?.id == entry.station.id) HudColors.Accent.copy(alpha = 0.16f) else HudColors.Panel2,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(entry.station.name, color = HudColors.Text, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text(entry.station.system + (entry.date?.let { " · " + it } ?: ""), color = HudColors.Dim, fontSize = 10.5.sp)
+                                        }
+                                        Text(
+                                            bonusSign + formatNumber(entry.bonusPct, 0) + "%",
+                                            color = bonusColor,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            }
+                            Note("Tap a refinery to apply it. Source: UEX Corp API (" + data.asOf + ", offline).")
+                        }
+                        HorizontalDivider(color = HudColors.Line, modifier = Modifier.padding(vertical = 4.dp))
                         ResultLine("Refined amount", formatNumber(result.refinedScu, 2) + " SCU")
                         ResultLine("Refined sale value", money(result.grossValue))
                         ResultLine("Refining cost", if (result.refiningCost == null) "Enter cost" else money(result.refiningCost))
@@ -165,6 +219,8 @@ fun MiningScreen(state: MfdUiState, vm: MfdViewModel) {
                         ResultLine("Refining time", result.minutes?.let { formatNumber(it, 1) + " min" } ?: "Enter time")
                         ResultLine("Sell raw", if (result.rawValue == null) "No raw price data" else money(result.rawValue))
                         Note("Refined SCU = raw SCU × method yield × (1 + station bonus). Prices are aUEC per SCU. Confirm the quote at the refinery terminal.")
+
+
 
                         if (station != null && sourcedBonus == null && value("bonus", stationKey) == null)
                             Text("Calculated without an unknown station bonus.", color = HudColors.Amber, fontSize = 11.1.sp)

@@ -170,7 +170,11 @@ class CustomFeaturesTest {
         val file = listOf(java.io.File("src/main/assets/mining.json"), java.io.File("app/src/main/assets/mining.json"))
             .first { it.exists() }
         val data = appJson.decodeFromString(MiningData.serializer(), file.readText())
-        assertTrue(data.label.startsWith("Alpha 5.0, data as of 2026-12-29, source: "))
+        assertTrue(data.label.startsWith("Alpha 5.0, data as of 2027-01-02, source: "))
+        val levski = data.stations.first { it.name == "Levski" }
+        assertEquals("Nyx", levski.system)
+        assertEquals(8.0, levski.bonuses["Corundum"]!!.percent, 0.001)
+        assertEquals(1.0, levski.bonuses["Savrilium"]!!.percent, 0.001)
         assertEquals(9, data.methods.size)
         assertEquals(20, data.stations.size)
         val names = data.ores.map { it.name }.toSet()
@@ -207,5 +211,46 @@ class CustomFeaturesTest {
         assertThrows(IllegalArgumentException::class.java) {
             ControlLayouts.decodeSaved(saved.replace("v_toggle_landing_system", "not_allowed"), allowed)
         }
+    }
+
+    @Test fun bundledMiningStationIdsAreUniqueAndKeep124Ids() {
+        val file = listOf(java.io.File("src/main/assets/mining.json"), java.io.File("app/src/main/assets/mining.json"))
+            .first { it.exists() }
+        val data = appJson.decodeFromString(MiningData.serializer(), file.readText())
+        val ids = data.stations.map { it.id }
+        assertEquals("station ids must be unique", ids.size, ids.toSet().size)
+        assertTrue(ids.none { it.isBlank() })
+
+        // Station ids shipped in 1.2.4 (UEX terminal ids). Saved station selection and per-station
+        // bonus overrides are keyed by these ids and must survive an upgrade.
+        val ids124 = mapOf(
+            "Levski" to "788",
+            "Pyro Gateway (Nyx)" to "775",
+            "Stanton Gateway (Nyx)" to "817",
+            "Checkmate Station" to "431",
+            "Nyx Gateway (Pyro)" to "755",
+            "Orbituary" to "432",
+            "Ruin Station" to "580",
+            "Stanton Gateway (Pyro)" to "581",
+            "ARC-L1 Wide Forest Station" to "246",
+            "ARC-L2 Lively Pathway Station" to "247",
+            "ARC-L4 Faint Glen Station" to "250",
+            "CRU-L1 Ambitious Dream Station" to "245",
+            "HUR-L1 Green Glade Station" to "248",
+            "HUR-L2 Faithful Dream Station" to "249",
+            "MIC-L1 Shallow Frontier Station" to "242",
+            "MIC-L2 Long Forest Station" to "243",
+            "MIC-L5 Modern Icarus Station" to "244",
+            "Nyx Gateway (Stanton)" to "255",
+            "Pyro Gateway (Stanton)" to "254",
+            "Terra Gateway (Stanton)" to "256"
+        )
+        for ((name, id) in ids124) {
+            assertEquals("id for " + name, id, data.stations.first { it.name == name }.id)
+        }
+        assertTrue(ids.containsAll(ids124.values))
+        // Selecting ARC-L2 by id must not resolve to Levski.
+        assertEquals("ARC-L2 Lively Pathway Station", data.stations.first { it.id == "247" }.name)
+        assertEquals("Levski", data.stations.first { it.id == "788" }.name)
     }
 }

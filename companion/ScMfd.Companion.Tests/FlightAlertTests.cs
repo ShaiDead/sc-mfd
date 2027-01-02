@@ -193,4 +193,191 @@ public class FlightAlertTests
         Assert.True(old.CrimeStatEnabled && old.ArmisticeEnabled && old.QuantumArrivalEnabled && old.LandingEnabled);
         Assert.Equal(150, old.LandingAltitudeM);
     }
+
+    [Fact]
+    public void VoiceAudio_LoadsAllSevenAlerts_WithValidWavAndVolumeScaling()
+    {
+        var kinds = new[]
+        {
+            PcAlertKind.HpWarning,
+            PcAlertKind.HpCritical,
+            PcAlertKind.CrimeStatChanged,
+            PcAlertKind.ArmisticeEntered,
+            PcAlertKind.ArmisticeLeft,
+            PcAlertKind.QuantumArrival,
+            PcAlertKind.LandingGearUp
+        };
+
+        foreach (var kind in kinds)
+        {
+            var full = PcAlertVoiceAudio.CreateWav(kind, 100, PcAlertSoundMode.Voice);
+            Assert.True(full.Length > 10000, $"Voice WAV for {kind} should be substantial");
+            Assert.Equal((byte)'R', full[0]);
+            Assert.Equal((byte)'I', full[1]);
+            Assert.Equal((byte)'F', full[2]);
+            Assert.Equal((byte)'F', full[3]);
+
+            var duration = PcAlertVoiceAudio.GetDuration(kind, PcAlertSoundMode.Voice);
+            Assert.InRange(duration.TotalSeconds, 0.9, 3.5);
+
+            var half = PcAlertVoiceAudio.CreateWav(kind, 50, PcAlertSoundMode.Voice);
+            Assert.Equal(full.Length, half.Length);
+
+            var muted = PcAlertVoiceAudio.CreateWav(kind, 0, PcAlertSoundMode.Voice);
+            // Locate the WAV data chunk (ffmpeg may include a LIST metadata chunk before data)
+            int pos = 12;
+            int dataOffset = -1;
+            int dataSize = 0;
+            while (pos + 8 <= muted.Length)
+            {
+                string id = System.Text.Encoding.ASCII.GetString(muted, pos, 4);
+                int sz = BitConverter.ToInt32(muted, pos + 4);
+                if (id == "data") { dataOffset = pos + 8; dataSize = sz; break; }
+                pos += 8 + sz + (sz & 1);
+            }
+            Assert.True(dataOffset > 0 && dataSize > 10000);
+            int nonZeroSamples = 0;
+            for (int i = dataOffset; i < dataOffset + dataSize; i++)
+                if (muted[i] != 0) nonZeroSamples++;
+            Assert.Equal(0, nonZeroSamples);
+
+            var classic = PcAlertVoiceAudio.CreateWav(kind, 80, PcAlertSoundMode.ClassicTones);
+            Assert.True(classic.Length > 1000);
+            Assert.NotEqual(full.Length, classic.Length);
+        }
+    }
+
+    [Fact]
+    public void PcAlertSettings_DefaultsToVoice_AndSanitizesUnknownMode()
+    {
+        var settings = new PcAlertSettings();
+        Assert.Equal(PcAlertSoundMode.Voice, settings.SoundMode);
+
+        settings.SoundMode = (PcAlertSoundMode)99;
+        Assert.Equal(PcAlertSoundMode.Voice, settings.Sanitized().SoundMode);
+
+        settings.SoundMode = PcAlertSoundMode.ClassicTones;
+        Assert.Equal(PcAlertSoundMode.ClassicTones, settings.Copy().SoundMode);
+    }
+
+    [Fact]
+    public void TelemetryMapper_MapsVtolGearDoorsLightsCoupledIndicators()
+    {
+        var mapper = new TelemetryMapper();
+        var frame = new Sc.Game.Telemetry.V1.TelemetryStreamResponse
+        {
+            Vehicle = new Sc.Game.Telemetry.V1.VehicleFrame
+            {
+                State = new Sc.Game.Telemetry.V1.VehicleState
+                {
+                    Name = "RSI Zeus Mk II CL",
+                    LightsEnabled = true,
+                    Doors = new Sc.Game.Telemetry.V1.VehicleDoorState
+                    {
+                        OpenState = Sc.Game.Telemetry.V1.VehicleDoorState.Types.DoorOpenState.Opened,
+                        LockState = Sc.Game.Telemetry.V1.VehicleDoorState.Types.DoorLockState.Locked
+                    },
+                    Flight = new Sc.Game.Telemetry.V1.VehicleFlight
+                    {
+                        State = new Sc.Game.Telemetry.V1.VehicleFlightState
+                        {
+                            Gear = Sc.Game.Telemetry.V1.VehicleComponentDeploymentState.Deployed,
+                            Vtol = Sc.Game.Telemetry.V1.VehicleComponentDeploymentState.Deploying
+                        },
+                        Settings = new Sc.Game.Telemetry.V1.VehicleFlightSettings
+                        {
+                            IfcsCoupled = new Sc.Game.Telemetry.V1.Availability { Enabled = true, Active = false },
+                            IfcsGSafe = new Sc.Game.Telemetry.V1.Availability { Enabled = true, Active = true },
+                            IfcsSpeedLimiter = new Sc.Game.Telemetry.V1.Availability { Enabled = true, Active = true }
+                        }
+                    },
+                    Power = new Sc.Game.Telemetry.V1.VehiclePowerState
+                    {
+                        Powerplants = true,
+                        Engines = true,
+                        ShieldGenerators = true,
+                        Weapons = false
+                    }
+                }
+            }
+        };
+
+        var payload = mapper.Map(frame);
+        Assert.NotNull(payload.Vehicle);
+        Assert.Equal("DEPLOYED", payload.Vehicle!.Gear);
+        Assert.Equal("DEPLOYING", payload.Vehicle.Vtol);
+        Assert.Equal("OPENED", payload.Vehicle.DoorsOpen);
+        Assert.Equal("LOCKED", payload.Vehicle.DoorsLocked);
+        Assert.True(payload.Vehicle.LightsOn);
+        Assert.False(payload.Vehicle.Coupled);
+        Assert.True(payload.Vehicle.GSafe);
+        Assert.True(payload.Vehicle.SpeedLimiter);
+        Assert.True(payload.Vehicle.PowerOn);
+        Assert.True(payload.Vehicle.EnginesOn);
+        Assert.True(payload.Vehicle.ShieldsOn);
+        Assert.False(payload.Vehicle.WeaponsOn);
+
+        // When optional VTOL/doors fields are absent, mapper reports UNSPECIFIED
+        var noVtol = new Sc.Game.Telemetry.V1.TelemetryStreamResponse
+        {
+            Vehicle = new Sc.Game.Telemetry.V1.VehicleFrame
+            {
+                State = new Sc.Game.Telemetry.V1.VehicleState
+                {
+                    Name = "RSI Zeus Mk II CL",
+                    Flight = new Sc.Game.Telemetry.V1.VehicleFlight
+                    {
+                        State = new Sc.Game.Telemetry.V1.VehicleFlightState()
+                    }
+                }
+            }
+        };
+        var p2 = mapper.Map(noVtol);
+        Assert.Equal("UNSPECIFIED", p2.Vehicle!.Vtol);
+        Assert.Equal("UNSPECIFIED", p2.Vehicle.Gear);
+        Assert.Equal("UNSPECIFIED", p2.Vehicle.DoorsOpen);
+        Assert.Equal("UNSPECIFIED", p2.Vehicle.DoorsLocked);
+    }
+
+    [Fact]
+    public void ActionCatalog_HasAll34EmotesAndPingHoldable()
+    {
+        var emotes = ActionCatalog.DefaultActions.Where(a => a.Category == "player_emotes").ToList();
+        Assert.Equal(34, emotes.Count);
+        Assert.All(emotes, e => Assert.False(e.Holdable));
+        Assert.Contains(emotes, e => e.Name == "emote_dance");
+
+        var ping = ActionCatalog.Find("v_invoke_ping");
+        Assert.NotNull(ping);
+        Assert.True(ping!.Holdable);
+        Assert.Equal("spaceship_radar", ping.Category);
+    }
+
+    [Theory]
+    [InlineData("FAILED", true)]
+    [InlineData("UNKNOWN_ACTION", true)]
+    [InlineData("MAP_INACTIVE", false)]
+    [InlineData("RATE_LIMITED", false)]
+    [InlineData("FILTERED", false)]
+    [InlineData("OK", false)]
+    public void DoorLockFallback_NotTriedOnMapInactive(string status, bool expected)
+    {
+        Assert.Equal(expected, DoorLockFallback.ShouldTryFallback(status));
+    }
+
+    [Fact]
+    public void DoorLockFallback_UsesKnownState_AndNeverGuessesWhenUnknown()
+    {
+        Assert.Equal("v_unlock_all_doors", DoorLockFallback.Resolve("v_toggle_all_doorlocks", "LOCKED"));
+        Assert.Equal("v_lock_all_doors", DoorLockFallback.Resolve("v_toggle_all_doorlocks", "UNLOCKED"));
+        // Unknown state: no alternating guess that could unlock the ship.
+        Assert.Null(DoorLockFallback.Resolve("v_toggle_all_doorlocks", "UNSPECIFIED"));
+        Assert.Null(DoorLockFallback.Resolve("v_toggle_all_doorlocks", ""));
+        for (int i = 0; i < 4; i++)
+            Assert.Null(DoorLockFallback.Resolve("v_toggle_all_doorlocks", "UNSPECIFIED"));
+
+        Assert.Equal("v_toggle_all_doorlocks", DoorLockFallback.Resolve("v_lock_all_doors", "UNSPECIFIED"));
+        Assert.Equal("v_toggle_all_doorlocks", DoorLockFallback.Resolve("v_unlock_all_doors", "LOCKED"));
+        Assert.Null(DoorLockFallback.Resolve("v_toggle_all_doors", "LOCKED"));
+    }
 }

@@ -54,7 +54,8 @@ data class MfdUiState(
     val mining: MiningOverrides = MiningOverrides(),
     val quantumCountdown: QuantumCountdown = QuantumCountdown(),
     val landingWarning: Boolean = false,
-    val screenFlash: ScreenFlash? = null
+    val screenFlash: ScreenFlash? = null,
+    val shipIndicators: TrackedShipIndicators = TrackedShipIndicators()
 )
 
 class MfdViewModel(app: Application) : AndroidViewModel(app), WssCallbacks {
@@ -82,6 +83,7 @@ class MfdViewModel(app: Application) : AndroidViewModel(app), WssCallbacks {
     private var writeScheduled = false
     private val zoneAlerts = ZoneAlertTracker()
     private val flightCues = FlightCueTracker()
+    private val shipIndicators = ShipIndicatorTracker()
     private var flashSeq = 0L
     private var lastFlashMs: Long? = null
     private var realTracker = SessionTracker()
@@ -388,8 +390,9 @@ class MfdViewModel(app: Application) : AndroidViewModel(app), WssCallbacks {
     fun triggerAction(actionName: String, holdMs: Int? = null) {
         if (_state.value.settings.demoMode) {
             val msg = demo.triggerAction(actionName)
+            val indicators = shipIndicators.onActionSent(actionName)
             addLog("action", "info", msg)
-            _state.update { it.copy(toastMessage = msg) }
+            _state.update { it.copy(toastMessage = msg, shipIndicators = indicators) }
             vibrateClick()
             return
         }
@@ -397,6 +400,8 @@ class MfdViewModel(app: Application) : AndroidViewModel(app), WssCallbacks {
         if (!sent) {
             _state.update { it.copy(toastMessage = "Not connected to PC Companion") }
         } else {
+            val indicators = shipIndicators.onActionSent(actionName)
+            _state.update { it.copy(shipIndicators = indicators) }
             vibrateClick()
         }
     }
@@ -556,11 +561,13 @@ class MfdViewModel(app: Application) : AndroidViewModel(app), WssCallbacks {
             payload.events.forEach { ev -> addLog("telemetry", "info", "Event: " + ev) }
         }
 
+        val indicators = shipIndicators.onTelemetry(payload.vehicle)
         _state.update {
             it.copy(
                 activeTab = nextTab,
                 telemetry = payload,
-                healthAlert = newAlert
+                healthAlert = newAlert,
+                shipIndicators = indicators
             )
         }
     }
@@ -572,9 +579,15 @@ class MfdViewModel(app: Application) : AndroidViewModel(app), WssCallbacks {
     }
 
     override fun onActionResult(actionName: String, status: String, message: String) {
-        val text = ActionLabels.formatName(actionName) + ": " + status + (if (message.isNotBlank()) " — " + message else "")
+        val hint = when {
+            status == "MAP_INACTIVE" && actionName.startsWith("emote_") -> "stand on foot to use emotes"
+            message.isNotBlank() -> message
+            else -> ""
+        }
+        val text = ActionLabels.formatName(actionName) + ": " + status + (if (hint.isNotBlank()) " — " + hint else "")
         addLog("action", if (status == "OK") "info" else "warn", text)
-        _state.update { it.copy(toastMessage = text) }
+        val indicators = if (status != "OK") shipIndicators.onActionFailed(actionName) else shipIndicators.onActionSucceeded(actionName)
+        _state.update { it.copy(toastMessage = text, shipIndicators = indicators) }
     }
 
     override fun onLogEntry(entry: LogEntryPayload) {

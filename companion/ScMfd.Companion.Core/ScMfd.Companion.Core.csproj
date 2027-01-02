@@ -14,4 +14,8 @@
     <Protobuf Include="..\..\proto\sc\game\telemetry\v1\types.proto" ProtoRoot="..\..\proto" GrpcServices="Client" />
     <Protobuf Include="..\..\proto\sc\game\telemetry\v1\api.proto" ProtoRoot="..\..\proto" GrpcServices="Client" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="VoiceAlerts\*.wav" />
+  </ItemGroup>
 </Project>
+

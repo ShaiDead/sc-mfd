@@ -21,6 +21,7 @@ public sealed class PcAlertSettings
     public int LandingAltitudeM { get; set; } = 150;
     public int LandingCooldownSeconds { get; set; } = 12;
     public int EventCooldownSeconds { get; set; } = 4;
+    public PcAlertSoundMode SoundMode { get; set; } = PcAlertSoundMode.Voice;
 
     public bool IsValid =>
         LandingAltitudeM is >= 20 and <= 5000 &&
@@ -35,7 +36,8 @@ public sealed class PcAlertSettings
         LandingEnabled = LandingEnabled,
         LandingAltitudeM = LandingAltitudeM,
         LandingCooldownSeconds = LandingCooldownSeconds,
-        EventCooldownSeconds = EventCooldownSeconds
+        EventCooldownSeconds = EventCooldownSeconds,
+        SoundMode = SoundMode
     };
 
     public PcAlertSettings Sanitized()
@@ -44,6 +46,7 @@ public sealed class PcAlertSettings
         if (s.LandingAltitudeM is < 20 or > 5000) s.LandingAltitudeM = 150;
         s.LandingCooldownSeconds = Math.Clamp(s.LandingCooldownSeconds, 0, 600);
         s.EventCooldownSeconds = Math.Clamp(s.EventCooldownSeconds, 0, 600);
+        if (!Enum.IsDefined(s.SoundMode)) s.SoundMode = PcAlertSoundMode.Voice;
         return s;
     }
 }

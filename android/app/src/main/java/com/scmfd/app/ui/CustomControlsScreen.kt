@@ -228,7 +228,7 @@ fun CustomControlsScreen(state: MfdUiState, vm: MfdViewModel) {
                                         Text(if (action == null) b.action + " (unavailable)" else b.action,
                                             color = HudColors.Dim, fontSize = 11.1.sp, fontFamily = FontFamily.Monospace,
                                             maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                    } else if (action.holdable) {
+                                    } else if (action.holdable && action.name != "v_invoke_ping") {
                                         Text("HOLD 1.4s", color = HudColors.Amber, fontSize = 11.1.sp)
                                     }
                                 }

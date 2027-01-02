@@ -7,7 +7,7 @@ SC MFD turns an Android phone into a second screen and control panel for Star Ci
 - **Windows companion** (`ScMfdCompanion.exe`): a system-tray app written in C# for .NET 8. It reads the game's local telemetry API and sends actions back to the game.
 - **Android app** (`scmfd.apk`): a landscape app written in Kotlin with Jetpack Compose, connected to the companion over the local network.
 
-This documentation covers version **1.2.4** (Android versionCode 7).
+This documentation covers version **1.2.7** (Android versionCode 10).
 
 > **Disclaimer:** SC MFD is an unofficial, fan-made project. It is not endorsed by or affiliated with the Cloud Imperium or Roberts Space Industries group of companies. Star Citizen, Roberts Space Industries and Cloud Imperium are trademarks of Cloud Imperium Rights LLC. All rights to the game and its content belong to their respective owners.
 
@@ -22,7 +22,7 @@ After downloading, follow [Installation and first run](#installation-and-first-r
 
 ## Screenshots
 
-Rendered from the Android app (Ship: v1.2.4; other tabs: v1.2.3; default text size, demo mode, ASUS ROG Phone 5 landscape layout):
+Rendered from the Android app (Ship: v1.2.7; Mining: v1.2.6; On Foot and Custom Controls: v1.2.3; default text size, demo mode, ASUS ROG Phone 5 landscape layout):
 
 | Ship | On Foot |
 | --- | --- |
@@ -45,7 +45,7 @@ The phone has these tabs: **ON FOOT**, **SHIP**, **SHIP INFO**, **CONTROLS**, **
 ### On foot and ship
 
 - **ON FOOT**: health, oxygen, hunger, thirst, heart rate, body and external temperature, gravity, atmosphere, radiation, location, jurisdiction, armistice status, CrimeStat, and the tracked contract. Quick buttons for mobiGlas, StarMap, flashlight, helmet, and visor wipe.
-- **SHIP**: shields by side, hull, pilot health, speed, altitude, heading, vertical speed, G-force, landing gear, hydrogen and quantum fuel, boost, quantum drive status, and ship controls.
+- **SHIP**: shields by side, hull, pilot health, speed, altitude, heading, vertical speed, G-force, landing gear, hydrogen and quantum fuel, boost, quantum drive status, and ship controls. **VTOL** is highlighted when deployed or deploying. **Ports** toggles the locks on ship component ports.
 - **Auto-switch**: when you sit down in a vehicle, the app switches from **ON FOOT** to **SHIP**; when you get out on foot or into EVA, it switches back. This only happens while one of those two tabs is open. It is enabled by default.
 
 ### Controls and emotes
@@ -59,7 +59,7 @@ The phone has these tabs: **ON FOOT**, **SHIP**, **SHIP INFO**, **CONTROLS**, **
 
 **SHIP INFO** combines three panels:
 
-- **Ship overview**: live doors, door locks, lights, and landing gear. Tap a tile to toggle it. A tile is disabled if its action is not in the current allowed action list.
+- **Ship overview**: doors, port locks, lights, and landing gear. The game does not report component-port lock state, so **Port Locks** sends `v_toggle_all_portlocks` and estimates the state from your presses, restoring the previous state if the game rejects the action. Tap a tile to toggle it. A tile is disabled if its action is not in the current allowed action list. Door-lock actions remain available in the full Controls list and in custom controls.
 - **Quantum travel**: destination and countdown to arrival while traveling, or the aligning state beforehand.
 - **Landing helper**: altitude (radar altitude above terrain, or altitude above sea level if radar altitude is unavailable), speed, and landing gear. It warns when the ship is airborne below the configured altitude with the gear retracted or retracting.
 
@@ -76,7 +76,9 @@ The phone has these tabs: **ON FOOT**, **SHIP**, **SHIP INFO**, **CONTROLS**, **
 
 **MINING** works offline. Choose an ore, raw amount in SCU, refinery station, and refining method to estimate refined output and sale value. You can enter refining time and cost, override values, compare stations and methods, and look up ore quality tiers.
 
-The bundled data contains 28 ores, 20 refinery stations, and 9 refining methods. It is labeled **Alpha 5.0, data as of 2026-12-29**, from UEX Corp and the Star Citizen Wiki. Individual prices and station bonuses carry their own report dates. Refined output = raw SCU × method yield × (1 + station bonus).
+The bundled data contains 28 ores, 20 refinery stations, and 9 refining methods. It is labeled **Alpha 5.0, data as of 2027-01-02**, from UEX Corp and the Star Citizen Wiki. Individual prices and station bonuses carry their own report dates. Refined output = raw SCU × method yield × (1 + station bonus).
+
+**Best refineries for <ore>** ranks stations by their bonus for the selected ore. Filter by **All**, **Stanton**, **Pyro**, or **Nyx**, and tap a station to use it for the calculation. Missing data is shown as **—**. The ranking uses an offline snapshot downloaded on 2027-01-02 from the [UEX Corp refinery yields API](https://api.uexcorp.uk/2.0/refineries_yields), supplemented by the Star Citizen Wiki pages on [Refining](https://starcitizen.tools/Refining) and [Ore quality](https://starcitizen.tools/Ore_quality).
 
 ### Alerts
 
@@ -92,6 +94,10 @@ The bundled data contains 28 ores, 20 refinery stations, and 9 refining methods.
 | Gear up | Ship is low with landing gear up | Warning, vibration, and screen flash |
 
 Each type of PC sound can be switched on or off separately in the companion. Low HP refers to the player only, not ship shields. A quantum travel abort does not trigger the arrival alert. HP alerts sound once per threshold and re-arm after HP recovers 5 percentage points above that threshold.
+
+By default, the PC companion plays pre-rendered English female voice callouts with a subtle ship-computer effect. In **PC Sound Alerts**, choose **Voice (ship computer)** (default) or **Classic tones**. Both modes keep the same alert queue, priority for critical HP, cooldowns, volume, and test buttons.
+
+The voice callouts were generated with Piper TTS using the `en_US-ljspeech-medium` voice model and the public-domain LJ Speech dataset. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for credits and licenses. They can be rebuilt with `tools/voice/build_voice_alerts.py`.
 
 ### Log and demo modes
 
@@ -320,6 +326,25 @@ SC MFD is an unofficial, fan-made project. It is not endorsed by or affiliated w
 - Statistics only cover telemetry received by the phone; data from periods when the phone was disconnected is not recovered.
 
 ## Changelog
+
+- **1.2.7** (versionCode 10):
+  - **Port Locks**: the former **Locks** button is now **Ports** in Cockpit Quick Controls and **Port Locks** in Ship Overview, and sends `v_toggle_all_portlocks` (component ports). Its indicator is tracked separately from door locks and rolls back if the game rejects the action. All door-lock actions remain available in the full Controls list and in custom controls. The existing 1.2.6 PC companion already forwards port actions and never applies the door-lock fallback to them.
+  - **Fewer EST badges**: VTOL and Port Locks no longer display estimate badges on the Ship tab, and Port Locks no longer shows one in Ship Overview. Estimate tracking and rollback are unchanged; Gear and Doors still show EST badges.
+
+- **1.2.6** (versionCode 9):
+  - **Refinery station IDs fixed**: in 1.2.5 the bundled mining data gave Levski and ARC-L2 Lively Pathway Station the same station id (`2`), so selecting ARC-L2 picked Levski, shared its custom bonus, and highlighted both. All 20 stations again use their unique 1.2.4 ids (UEX terminal ids: Levski `788`, ARC-L2 `247`), so a saved station and saved station bonuses from 1.2.4/1.2.5 still match after the update. A station saved as `2` in 1.2.5 now opens as Levski.
+  - **Door lock fallback**: when the game rejects `v_toggle_all_doorlocks` and the lock state is unknown, the companion no longer guesses lock or unlock; it reports the game's error. The fallback is no longer tried when the game returns `MAP_INACTIVE` (action unavailable right now).
+  - **Indicator estimates**: a rejected explicit action (`v_lock_all_doors`, `v_unlock_all_doors`, `v_vtol_on`, `v_vtol_off`, `v_deploy_landing_system`, `v_retract_landing_system`, `v_open_all_doors`, `v_close_all_doors`) now restores the previous estimated state, as toggles already did. Estimate tracking is synchronized between the network and UI threads.
+  - **Ship Overview gear**: the Landing gear tile uses the same logic as the Ship tab (DEPLOYED or DEPLOYING counts as down, and a press-based estimate labeled `(est)` when telemetry does not report gear).
+  - **Voice callouts**: the 7 Piper voice callouts got a subtle ship-computer treatment (band EQ 200 Hz–7.5 kHz with a small presence boost, light chorus, very short room) and are loudness-normalized to about −16 LUFS with true peak at or below −1.5 dBTP. Rebuild them with `tools/voice/build_voice_alerts.py`. The Voice / Classic tones switch is unchanged.
+
+- **1.2.5** (versionCode 8):
+  - **Door Locks fix**: Ship tab and Ship Overview now use explicit `v_lock_all_doors` / `v_unlock_all_doors` when telemetry reports lock state, and the PC companion automatically falls back between `v_toggle_all_doorlocks` and explicit lock/unlock when Star Citizen rejects one of them.
+  - **Ping tap UX**: removed the `HOLD` badge from the Ping button on Ship, Controls, and Custom Controls; tapping Ping sends the 1.4 s hold internally.
+  - **Emotes verified**: verified all 34 `player_emotes` (including `emote_dance`) against CIG's official 5.0 `actions.toml` catalog and added clear feedback when Star Citizen returns `MAP_INACTIVE` (e.g. while seated).
+  - **VTOL & ship indicators**: mapped `VehicleFlightState.vtol` (including `DEPLOYING`) and all other indicators from proto; when a ship or game build omits optional `vtol` or `doors` fields (`UNSPECIFIED`), the app tracks state from your button presses and labels it `EST`.
+  - **Mining best refineries (5.0)**: added a ranked **Best refineries for <ore>** panel on the Mining tab across Stanton, Pyro, and Nyx (offline UEX Corp API snapshot as of 2027-01-02, e.g. Levski +8% Corundum, +1% Savrilium; missing data shown as `—`) with system filters and one-tap station apply.
+  - **AI ship-computer voice alerts (PC companion)**: replaced default tones with pre-rendered English female ship-computer voice callouts generated with Piper TTS (`en_US-ljspeech-medium`, MIT / Public Domain LJ Speech dataset; see `THIRD_PARTY_NOTICES.md`), with a **Voice (ship computer)** (default) / **Classic tones** switch in companion settings while preserving the queue, critical-HP priority, cooldowns, volume, and test buttons.
 
 - **1.2.4** (versionCode 7): removed the unused Destination field from the Quantum Drive panel on the Ship tab. ETA is now shown in a larger, bold, high-contrast readout that automatically shrinks to fit; drive state and Spool remain available.
 - **1.2.3** (versionCode 6): larger default text across the app (about 18% bigger than 1.2.2; the smallest labels were raised to at least about 13 sp). New Text size slider in Settings, 90–150%, where 100% is the new default; it multiplies the Android font-size setting, is saved, and applies immediately. Layouts were adjusted so larger text fits or scrolls: auto-shrinking button and readout text, scrollable panels, shield face percentages moved outside the ring, and Quick Suit Actions moved above Tracked Contract on On Foot.

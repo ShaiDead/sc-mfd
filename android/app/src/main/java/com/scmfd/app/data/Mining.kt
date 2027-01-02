@@ -85,7 +85,31 @@ object MiningCalculator {
 
     fun qualityTier(ore: MiningOre, value: Int): String? =
         ore.qualities.firstOrNull { it.value == value }?.tier
+
+    fun bestRefineriesForOre(
+        stations: List<RefineryStation>,
+        oreName: String,
+        systemFilter: String? = null
+    ): List<BestRefineryEntry> = stations
+        .asSequence()
+        .filter { systemFilter.isNullOrBlank() || systemFilter == "All" || it.system.equals(systemFilter, ignoreCase = true) }
+        .mapNotNull { st ->
+            val bonus = st.bonuses[oreName] ?: return@mapNotNull null
+            BestRefineryEntry(station = st, bonusPct = bonus.percent, date = bonus.date)
+        }
+        .sortedWith(
+            compareByDescending<BestRefineryEntry> { it.bonusPct }
+                .thenBy { it.station.system }
+                .thenBy { it.station.name }
+        )
+        .toList()
 }
+
+data class BestRefineryEntry(
+    val station: RefineryStation,
+    val bonusPct: Double,
+    val date: String? = null
+)
 
 @Serializable
 data class MiningOverrides(

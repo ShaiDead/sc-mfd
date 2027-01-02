@@ -43,3 +43,14 @@ or Roberts Space Industries group of companies.
 The Android app and the Windows companion use third-party libraries through Gradle and NuGet
 (for example AndroidX, Jetpack Compose, OkHttp, kotlinx, Google Protobuf, gRPC, QRCoder). They are
 downloaded at build time and keep their own licences.
+
+## Piper TTS & Pre-Rendered Voice Callouts
+
+The Windows PC companion bundles pre-rendered English ship-computer voice alert WAV files (`companion/ScMfd.Companion.Core/VoiceAlerts/*.wav`) generated at build time using Piper TTS so no TTS runtime is required on Windows.
+
+- **Piper TTS** — https://github.com/rhasspy/piper  
+  License: **MIT License** (Copyright (c) 2022 Michael Hansen)
+- **Voice model: `en_US-ljspeech-medium`** — https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_US/ljspeech/medium  
+  License: **MIT License** (Piper Voices repository)
+- **Training dataset: The LJ Speech Dataset** — https://keithito.com/LJ-Speech-Dataset/  
+  License: **Public Domain** (single-speaker US English recordings from LibriVox, curated by Keith Ito). Output audio is legally redistributable under MIT.

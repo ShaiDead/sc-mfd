@@ -25,6 +25,7 @@ public sealed class GameGrpcTelemetrySource : ITelemetrySource
     private readonly string _endpoint;
     private readonly Func<bool>? _waitForGame;
     private readonly TelemetryMapper _mapper = new();
+    private volatile string _lastDoorsLocked = "UNSPECIFIED";
     private volatile IReadOnlyList<ActionInfo> _actions = ActionCatalog.DefaultActions;
     private GrpcChannel? _channel;
     private GameTelemetryService.GameTelemetryServiceClient? _client;
@@ -129,6 +130,7 @@ public sealed class GameGrpcTelemetrySource : ITelemetrySource
                         var frame = call.ResponseStream.Current;
                         backoff.Reset();
                         var payload = _mapper.Map(frame, simulatorMode: false);
+                        if (payload.Vehicle is not null) _lastDoorsLocked = payload.Vehicle.DoorsLocked;
                         TelemetryReceived?.Invoke(payload);
                         if (payload.Events is { Count: > 0 })
                         {
@@ -184,17 +186,41 @@ public sealed class GameGrpcTelemetrySource : ITelemetrySource
 
         try
         {
-            var req = new TriggerGameActionRequest { ActionName = actionName };
-            if (holdMs is > 0) req.HoldMs = Math.Min(holdMs.Value, 10000u);
-            var resp = await _client.TriggerGameActionAsync(req, BuildHeaders(), cancellationToken: ct);
-            var status = TelemetryMapper.FormatEnum(resp.Status.ToString(), "TriggerGameActionStatus");
-            return new ActionTriggerResult(status, resp.Message ?? "");
+            var result = await SendSingleActionAsync(actionName, holdMs, ct);
+            if (DoorLockFallback.ShouldTryFallback(result.Status))
+            {
+                var fallback = DoorLockFallback.Resolve(actionName, _lastDoorsLocked);
+                if (fallback is not null && _actions.Any(a => a.Name == fallback))
+                {
+                    var fbResult = await SendSingleActionAsync(fallback, null, ct);
+                    if (fbResult.Status == "OK")
+                    {
+                        EmitLog("info", $"Action {actionName} returned {result.Status}; fallback {fallback} succeeded.");
+                        return new ActionTriggerResult("OK", $"Used {fallback} fallback");
+                    }
+                    EmitLog("warn", $"Action {actionName} ({result.Status}) and fallback {fallback} ({fbResult.Status}) were rejected by the game.");
+                    return fbResult;
+                }
+            }
+            if (result.Status != "OK")
+                EmitLog("warn", $"Action {actionName} returned {result.Status}{(string.IsNullOrWhiteSpace(result.Message) ? "" : ": " + result.Message)}");
+            return result;
         }
         catch (RpcException ex)
         {
             return new ActionTriggerResult(ex.StatusCode.ToString().ToUpperInvariant(), ex.Status.Detail);
         }
     }
+
+    private async Task<ActionTriggerResult> SendSingleActionAsync(string actionName, uint? holdMs, CancellationToken ct)
+    {
+        var req = new TriggerGameActionRequest { ActionName = actionName };
+        if (holdMs is > 0) req.HoldMs = Math.Min(holdMs.Value, 10000u);
+        var resp = await _client!.TriggerGameActionAsync(req, BuildHeaders(), cancellationToken: ct);
+        var status = TelemetryMapper.FormatEnum(resp.Status.ToString(), "TriggerGameActionStatus");
+        return new ActionTriggerResult(status, resp.Message ?? "");
+    }
+
 
     private void EmitLog(string level, string msg) =>
         LogReceived?.Invoke(new LogEntryPayload
@@ -463,4 +489,30 @@ public sealed class SimulatorTelemetrySource : ITelemetrySource
             Level = level,
             Message = msg
         });
+}
+
+/// <summary>
+/// Chooses an alternative door-lock action when the game rejects one.
+/// Never guesses a direction: if the lock state is unknown, a rejected toggle is reported as-is.
+/// </summary>
+public static class DoorLockFallback
+{
+    /// <summary>
+    /// Only a rejected action (FAILED) or an action the game does not list (UNKNOWN_ACTION) may use a fallback.
+    /// MAP_INACTIVE means the action is not available right now (on foot, menu, cutscene), so no fallback is sent.
+    /// </summary>
+    public static bool ShouldTryFallback(string status) => status is "FAILED" or "UNKNOWN_ACTION";
+
+    public static string? Resolve(string actionName, string lastDoorsLocked)
+    {
+        if (actionName == "v_toggle_all_doorlocks")
+        {
+            if (lastDoorsLocked == "LOCKED") return "v_unlock_all_doors";
+            if (lastDoorsLocked == "UNLOCKED") return "v_lock_all_doors";
+            return null;
+        }
+        if (actionName is "v_lock_all_doors" or "v_unlock_all_doors")
+            return "v_toggle_all_doorlocks";
+        return null;
+    }
 }

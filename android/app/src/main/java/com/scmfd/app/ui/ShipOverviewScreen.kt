@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scmfd.app.data.FlightCueTracker
+import com.scmfd.app.data.ShipControlResolver
 import com.scmfd.app.data.ShipOverviewActions
 import kotlin.math.roundToInt
 
@@ -29,27 +30,30 @@ fun ShipOverviewScreen(state: MfdUiState, onTrigger: (String, Int?) -> Unit) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         HudPanel(title = "Ship overview", modifier = Modifier.weight(1.15f).fillMaxHeight()) {
             if (v == null) {
-                Note("No ship telemetry. Sit in a ship seat to see doors, locks, lights, and landing gear.")
+                Note("No ship telemetry. Sit in a ship seat to see doors, port locks, lights, and landing gear.")
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(v.name.ifBlank { "Ship" }, color = HudColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Note(if (v.isLanded) "Landed" else "Not landed")
+                    val ind = state.shipIndicators
+                    val lockAction = ShipControlResolver.resolvePortLockAction()
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OverviewToggle(
                             title = "Doors",
-                            value = doorLabel(v.doorsOpen),
-                            active = v.doorsOpen == "OPENED",
+                            value = if (ind.doorsOpenEstimated) (if (ind.doorsOpen) "OPEN (est)" else "CLOSED (est)") else doorLabel(v.doorsOpen),
+                            active = ind.doorsOpen,
                             action = ShipOverviewActions.DOORS,
                             allowed = ShipOverviewActions.allowed(state.actions, ShipOverviewActions.DOORS),
                             modifier = Modifier.weight(1f),
                             onTrigger = onTrigger
                         )
                         OverviewToggle(
-                            title = "Locks",
-                            value = lockLabel(v.doorsLocked),
-                            active = v.doorsLocked == "LOCKED",
-                            action = ShipOverviewActions.LOCKS,
-                            allowed = ShipOverviewActions.allowed(state.actions, ShipOverviewActions.LOCKS),
+                            title = "Port Locks",
+                            fitText = true,
+                            value = if (ind.portsLocked) "LOCKED" else "UNLOCKED",
+                            active = ind.portsLocked,
+                            action = lockAction,
+                            allowed = ShipOverviewActions.allowed(state.actions, lockAction),
                             modifier = Modifier.weight(1f),
                             onTrigger = onTrigger
                         )
@@ -66,8 +70,8 @@ fun ShipOverviewScreen(state: MfdUiState, onTrigger: (String, Int?) -> Unit) {
                         )
                         OverviewToggle(
                             title = "Landing gear",
-                            value = gearLabel(v.gear),
-                            active = v.gear == "DEPLOYED",
+                            value = if (ind.gearEstimated) (if (ind.gear) "DOWN (est)" else "UP (est)") else gearLabel(v.gear),
+                            active = ind.gear,
                             action = ShipOverviewActions.GEAR,
                             allowed = ShipOverviewActions.allowed(state.actions, ShipOverviewActions.GEAR),
                             modifier = Modifier.weight(1f),
@@ -151,7 +155,8 @@ private fun OverviewToggle(
     action: String,
     allowed: Boolean,
     modifier: Modifier,
-    onTrigger: (String, Int?) -> Unit
+    onTrigger: (String, Int?) -> Unit,
+    fitText: Boolean = false
 ) {
     val color = if (active) HudColors.Green else HudColors.Accent
     Column(
@@ -164,9 +169,17 @@ private fun OverviewToggle(
             .padding(8.dp)
             .heightIn(min = 68.dp)
     ) {
-        Text(title.uppercase(), color = HudColors.Dim, fontSize = 11.1.sp, fontFamily = FontFamily.Monospace)
+        if (fitText) {
+            FitLine(title.uppercase(), color = HudColors.Dim, fontSize = 11.1.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text(title.uppercase(), color = HudColors.Dim, fontSize = 11.1.sp, fontFamily = FontFamily.Monospace)
+        }
         Spacer(Modifier.height(6.dp))
-        Text(value, color = HudColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        if (fitText) {
+            FitLine(value, color = HudColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
+        } else {
+            Text(value, color = HudColors.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
         Spacer(Modifier.height(4.dp))
         Text(if (allowed) "Tap to toggle" else "Action unavailable", color = if (allowed) color else HudColors.Dim, fontSize = 11.1.sp)
     }
@@ -183,12 +196,6 @@ private fun MetricLine(label: String, value: String) {
 private fun doorLabel(state: String) = when (state) {
     "OPENED" -> "OPEN"
     "CLOSED" -> "CLOSED"
-    else -> state
-}
-
-private fun lockLabel(state: String) = when (state) {
-    "LOCKED" -> "LOCKED"
-    "UNLOCKED" -> "UNLOCKED"
     else -> state
 }
 

@@ -180,9 +180,194 @@ class FlightCueTracker {
 
 object ShipOverviewActions {
     const val DOORS = "v_toggle_all_doors"
-    const val LOCKS = "v_toggle_all_doorlocks"
+    const val LOCKS = "v_toggle_all_portlocks"
     const val LIGHTS = "v_lights"
     const val GEAR = "v_toggle_landing_system"
 
     fun allowed(actions: List<ActionItem>, name: String): Boolean = actions.any { it.name == name }
+}
+
+
+data class TrackedShipIndicators(
+    val vtol: Boolean = false,
+    val gear: Boolean = false,
+    val doorsOpen: Boolean = false,
+    val doorsLocked: Boolean = true,
+    val vtolEstimated: Boolean = false,
+    val gearEstimated: Boolean = false,
+    val doorsOpenEstimated: Boolean = false,
+    val doorsLockedEstimated: Boolean = false,
+    val portsLocked: Boolean = false
+) {
+    /** Badges shown on the Ship tab quick controls. VTOL and port estimates stay silent. */
+    fun quickControlBadge(control: String): String? = when (control) {
+        "Gear" -> if (gearEstimated) "EST" else null
+        "Doors" -> if (doorsOpenEstimated) "EST" else null
+        else -> null
+    }
+}
+
+object ShipControlResolver {
+    fun isDeployed(state: String): Boolean = state == "DEPLOYED" || state == "DEPLOYING"
+    fun isKnown(state: String): Boolean = state.isNotBlank() && state != "UNSPECIFIED"
+
+    /**
+     * Telemetry reports only door locks, never component-port locks.
+     * Always toggle the ports; never infer a direction from door state or from a local estimate.
+     * Ship Overview disables this action if the game does not currently allow it.
+     */
+    fun resolvePortLockAction(): String = ShipOverviewActions.LOCKS
+}
+
+/**
+ * Resolves live ship indicator states from telemetry and falls back to local press tracking
+ * only when the game/ship reports UNSPECIFIED for an optional field (such as VTOL or doors).
+ */
+class ShipIndicatorTracker {
+    private val lock = Any()
+    private var lastShipName: String? = null
+    private var localVtol = false
+    private var localGear = false
+    private var localDoorsOpen = false
+    private var localDoorsLocked = true
+    private var localPortsLocked = false
+    private var lastVehicle: VehiclePayload? = null
+
+    private data class LocalState(
+        val vtol: Boolean,
+        val gear: Boolean,
+        val doorsOpen: Boolean,
+        val doorsLocked: Boolean,
+        val portsLocked: Boolean
+    )
+
+    private data class PendingEstimate(val actionName: String, val before: LocalState)
+
+    // Estimates changed by sent actions that the game has not confirmed yet (oldest first).
+    private val pending = ArrayDeque<PendingEstimate>()
+
+    private fun localState() = LocalState(localVtol, localGear, localDoorsOpen, localDoorsLocked, localPortsLocked)
+
+    private fun restore(s: LocalState) {
+        localVtol = s.vtol
+        localGear = s.gear
+        localDoorsOpen = s.doorsOpen
+        localDoorsLocked = s.doorsLocked
+        localPortsLocked = s.portsLocked
+    }
+
+    fun onTelemetry(vehicle: VehiclePayload?): TrackedShipIndicators = synchronized(lock) {
+        lastVehicle = vehicle
+        if (vehicle == null) {
+            resetLocked()
+            return@synchronized TrackedShipIndicators()
+        }
+        val name = vehicle.name.ifBlank { vehicle.type }
+        if (lastShipName != null && lastShipName != name) {
+            localVtol = false
+            localGear = false
+            localDoorsOpen = false
+            localDoorsLocked = true
+            localPortsLocked = false
+            pending.clear()
+        }
+        lastShipName = name
+
+        if (ShipControlResolver.isKnown(vehicle.vtol)) localVtol = ShipControlResolver.isDeployed(vehicle.vtol)
+        if (ShipControlResolver.isKnown(vehicle.gear)) localGear = ShipControlResolver.isDeployed(vehicle.gear)
+        if (ShipControlResolver.isKnown(vehicle.doorsOpen)) localDoorsOpen = vehicle.doorsOpen == "OPENED"
+        if (ShipControlResolver.isKnown(vehicle.doorsLocked)) localDoorsLocked = vehicle.doorsLocked == "LOCKED"
+
+        snapshot(vehicle)
+    }
+
+    fun onActionSent(actionName: String): TrackedShipIndicators = synchronized(lock) {
+        if (actionName in ESTIMATE_ACTIONS) {
+            pending.addLast(PendingEstimate(actionName, localState()))
+            while (pending.size > MAX_PENDING) pending.removeFirst()
+        }
+        when (actionName) {
+            "v_vtol_toggle" -> localVtol = !localVtol
+            "v_vtol_on" -> localVtol = true
+            "v_vtol_off" -> localVtol = false
+            "v_toggle_landing_system" -> localGear = !localGear
+            "v_deploy_landing_system" -> localGear = true
+            "v_retract_landing_system" -> localGear = false
+            "v_toggle_all_doors" -> localDoorsOpen = !localDoorsOpen
+            "v_open_all_doors" -> localDoorsOpen = true
+            "v_close_all_doors" -> localDoorsOpen = false
+            "v_toggle_all_doorlocks" -> localDoorsLocked = !localDoorsLocked
+            "v_lock_all_doors" -> localDoorsLocked = true
+            "v_unlock_all_doors" -> localDoorsLocked = false
+            "v_toggle_all_portlocks" -> localPortsLocked = !localPortsLocked
+            "v_lock_all_ports" -> localPortsLocked = true
+            "v_unlock_all_ports" -> localPortsLocked = false
+        }
+        snapshot(lastVehicle)
+    }
+
+    /**
+     * The game rejected [actionName]: restore the estimate from before that action was sent.
+     * Works for toggles and for explicit on/off, deploy/retract, open/close and lock/unlock actions.
+     */
+    fun onActionFailed(actionName: String): TrackedShipIndicators = synchronized(lock) {
+        val idx = pending.indexOfLast { it.actionName == actionName }
+        if (idx >= 0) {
+            restore(pending[idx].before)
+            // Later unconfirmed estimates were applied on top of this one; drop them too.
+            while (pending.size > idx) pending.removeLast()
+        }
+        snapshot(lastVehicle)
+    }
+
+    /** The game accepted [actionName]; its estimate no longer needs a rollback. */
+    fun onActionSucceeded(actionName: String): TrackedShipIndicators = synchronized(lock) {
+        val idx = pending.indexOfLast { it.actionName == actionName }
+        if (idx >= 0) pending.removeAt(idx)
+        snapshot(lastVehicle)
+    }
+
+    fun reset() = synchronized(lock) { resetLocked() }
+
+    private fun resetLocked() {
+        lastShipName = null
+        localVtol = false
+        localGear = false
+        localDoorsOpen = false
+        localDoorsLocked = true
+        localPortsLocked = false
+        pending.clear()
+    }
+
+    private fun snapshot(v: VehiclePayload?): TrackedShipIndicators {
+        if (v == null) return TrackedShipIndicators()
+        val vtolKnown = ShipControlResolver.isKnown(v.vtol)
+        val gearKnown = ShipControlResolver.isKnown(v.gear)
+        val doorsKnown = ShipControlResolver.isKnown(v.doorsOpen)
+        val locksKnown = ShipControlResolver.isKnown(v.doorsLocked)
+        return TrackedShipIndicators(
+            vtol = if (vtolKnown) ShipControlResolver.isDeployed(v.vtol) else localVtol,
+            gear = if (gearKnown) ShipControlResolver.isDeployed(v.gear) else localGear,
+            doorsOpen = if (doorsKnown) v.doorsOpen == "OPENED" else localDoorsOpen,
+            doorsLocked = if (locksKnown) v.doorsLocked == "LOCKED" else localDoorsLocked,
+            vtolEstimated = !vtolKnown,
+            gearEstimated = !gearKnown,
+            doorsOpenEstimated = !doorsKnown,
+            doorsLockedEstimated = !locksKnown,
+            portsLocked = localPortsLocked
+        )
+    }
+
+    companion object {
+        private const val MAX_PENDING = 16
+
+        /** Official action ids (actions.toml) that change a tracked ship indicator estimate. */
+        val ESTIMATE_ACTIONS = setOf(
+            "v_vtol_toggle", "v_vtol_on", "v_vtol_off",
+            "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system",
+            "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors",
+            "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors",
+            "v_toggle_all_portlocks", "v_lock_all_ports", "v_unlock_all_ports"
+        )
+    }
 }

@@ -13,13 +13,13 @@ internal sealed class PcSoundPlayer : IDisposable
     public PcAlertKind CurrentAutomatic => _playingAutomatic ? _kind : PcAlertKind.None;
 
     // All calls are serialized by MainForm's sound lock.
-    public void Play(PcAlertKind kind, int volume, bool test = false)
+    public void Play(PcAlertKind kind, int volume, PcAlertSoundMode mode = PcAlertSoundMode.Voice, bool test = false)
     {
         Stop();
         if (volume <= 0 || kind == PcAlertKind.None) return;
         try
         {
-            _stream = new MemoryStream(PcAlertSynth.CreateWav(kind, volume), writable: false);
+            _stream = new MemoryStream(PcAlertVoiceAudio.CreateWav(kind, volume, mode), writable: false);
             _player = new SoundPlayer(_stream);
             _player.Load();
             _player.Play();

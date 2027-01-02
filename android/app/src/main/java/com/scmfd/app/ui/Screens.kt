@@ -354,20 +354,22 @@ fun ShipScreen(state: MfdUiState, onTrigger: (String, Int?) -> Unit) {
                     HudActionButton("Engines", active = v.enginesOn, modifier = Modifier.weight(1f)) { onTrigger("v_power_toggle_thrusters", null) }
                     HudActionButton("Shields", active = v.shieldsOn, modifier = Modifier.weight(1f)) { onTrigger("v_power_toggle_shields", null) }
                 }
+                val ind = state.shipIndicators
+                val lockAction = ShipControlResolver.resolvePortLockAction()
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HudActionButton("Weapons", active = v.weaponsOn, accentColor = HudColors.Amber, modifier = Modifier.weight(1f)) { onTrigger("v_power_toggle_weapons", null) }
-                    HudActionButton("Gear", active = v.gear == "DEPLOYED", accentColor = HudColors.Green, modifier = Modifier.weight(1f)) { onTrigger("v_toggle_landing_system", null) }
-                    HudActionButton("VTOL", active = v.vtol == "DEPLOYED", modifier = Modifier.weight(1f)) { onTrigger("v_vtol_toggle", null) }
+                    HudActionButton("Gear", active = ind.gear, badge = ind.quickControlBadge("Gear"), accentColor = HudColors.Green, modifier = Modifier.weight(1f)) { onTrigger("v_toggle_landing_system", null) }
+                    HudActionButton("VTOL", active = ind.vtol, badge = ind.quickControlBadge("VTOL"), modifier = Modifier.weight(1f)) { onTrigger("v_vtol_toggle", null) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HudActionButton("Doors", active = v.doorsOpen == "OPENED", modifier = Modifier.weight(1f)) { onTrigger("v_toggle_all_doors", null) }
-                    HudActionButton("Locks", active = v.doorsLocked == "LOCKED", modifier = Modifier.weight(1f)) { onTrigger("v_toggle_all_doorlocks", null) }
+                    HudActionButton("Doors", active = ind.doorsOpen, badge = ind.quickControlBadge("Doors"), modifier = Modifier.weight(1f)) { onTrigger("v_toggle_all_doors", null) }
+                    HudActionButton("Ports", active = ind.portsLocked, badge = ind.quickControlBadge("Ports"), modifier = Modifier.weight(1f)) { onTrigger(lockAction, null) }
                     HudActionButton("Lights", active = v.lightsOn, accentColor = HudColors.Amber, modifier = Modifier.weight(1f)) { onTrigger("v_lights", null) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HudActionButton("QT Engage", active = v.qtState == "ALIGNING" || v.qtState == "TRAVELING", accentColor = HudColors.Blue, modifier = Modifier.weight(1f)) { onTrigger("v_toggle_qdrive_engagement", null) }
                     HudActionButton("Coupled", active = v.coupled, modifier = Modifier.weight(1f)) { onTrigger("v_ifcs_vector_decoupling_toggle", null) }
-                    HudActionButton("Ping", badge = "HOLD", modifier = Modifier.weight(1f)) { onTrigger("v_invoke_ping", 1400) }
+                    HudActionButton("Ping", modifier = Modifier.weight(1f)) { onTrigger("v_invoke_ping", 1400) }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     HudActionButton("ATC Call", modifier = Modifier.weight(1f)) { onTrigger("v_atc_request", null) }
@@ -464,7 +466,7 @@ fun ControlsScreen(state: MfdUiState, onTrigger: (String, Int?) -> Unit) {
             items(filtered, key = { it.name }) { action ->
                 HudActionButton(
                     label = ActionLabels.formatName(action.name),
-                    badge = if (action.holdable) "HOLD 1.4s" else null,
+                    badge = if (action.holdable && action.name != "v_invoke_ping") "HOLD 1.4s" else null,
                     onClick = { onTrigger(action.name, if (action.holdable) 1400 else null) }
                 )
             }

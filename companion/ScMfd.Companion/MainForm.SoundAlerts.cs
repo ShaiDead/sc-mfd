@@ -154,25 +154,18 @@ public sealed partial class MainForm
         if (_soundClock.Elapsed < _soundBusyUntil) return;
         var kind = _soundQueue.Dequeue();
         if (!IsAlertEnabledLocked(kind)) return;
-        if (PlaySoundLocked(kind, _config.HealthSounds.Volume, test: false))
-            _soundBusyUntil = _soundClock.Elapsed + SoundDuration(kind);
+        var mode = _config.PcAlerts.SoundMode;
+        if (PlaySoundLocked(kind, _config.HealthSounds.Volume, mode, test: false))
+            _soundBusyUntil = _soundClock.Elapsed + PcAlertVoiceAudio.GetDuration(kind, mode);
     }
 
-    private static TimeSpan SoundDuration(PcAlertKind kind) => kind switch
-    {
-        PcAlertKind.HpCritical => TimeSpan.FromMilliseconds(1100),
-        PcAlertKind.HpWarning => TimeSpan.FromMilliseconds(700),
-        PcAlertKind.LandingGearUp => TimeSpan.FromMilliseconds(1000),
-        _ => TimeSpan.FromMilliseconds(800)
-    };
-
-    private bool PlaySoundLocked(PcAlertKind kind, int volume, bool test)
+    private bool PlaySoundLocked(PcAlertKind kind, int volume, PcAlertSoundMode mode, bool test)
     {
         try
         {
-            _soundPlayer.Play(kind, volume, test);
+            _soundPlayer.Play(kind, volume, mode, test);
             _lastSoundError = null;
-            if (test) _soundBusyUntil = _soundClock.Elapsed + SoundDuration(kind);
+            if (test) _soundBusyUntil = _soundClock.Elapsed + PcAlertVoiceAudio.GetDuration(kind, mode);
             return true;
         }
         catch (Exception ex)
@@ -190,7 +183,7 @@ public sealed partial class MainForm
     {
         var s = _config.HealthSounds.Copy();
         var extra = _config.PcAlerts.Copy();
-        var grp = MakeGroup("PC Sound Alerts — played on this PC only", 480, 520);
+        var grp = MakeGroup("PC Sound Alerts — played on this PC only", 480, 550);
 
         var enabled = new CheckBox
         {
@@ -230,11 +223,25 @@ public sealed partial class MainForm
         var landingAlt = Num(20, 5000, extra.LandingAltitudeM, 190, 208, 70);
         var landingCd = Num(0, 600, extra.LandingCooldownSeconds, 400, 208, 64);
         var eventCd = Num(0, 600, extra.EventCooldownSeconds, 250, 240, 64);
+        var modeVoice = new RadioButton
+        {
+            Text = "Voice (ship computer)",
+            Checked = extra.SoundMode == PcAlertSoundMode.Voice,
+            AutoSize = true, ForeColor = TextFg,
+            Location = new Point(120, 272)
+        };
+        var modeTones = new RadioButton
+        {
+            Text = "Classic tones",
+            Checked = extra.SoundMode == PcAlertSoundMode.ClassicTones,
+            AutoSize = true, ForeColor = TextFg,
+            Location = new Point(288, 272)
+        };
 
         var message = new Label
         {
             Text = "HP alerts re-arm after HP recovers 5 points above the threshold. The phone only vibrates or flashes.",
-            ForeColor = DimFg, Location = new Point(12, 272), Size = new Size(454, 36)
+            ForeColor = DimFg, Location = new Point(12, 300), Size = new Size(454, 36)
         };
 
         Button TestBtn(string text, int x, int y, int w = 110)
@@ -243,34 +250,35 @@ public sealed partial class MainForm
             b.Location = new Point(x, y);
             return b;
         }
-        var testWarning = TestBtn("Test HP Warn", 12, 314, 108);
-        var testCritical = TestBtn("Test HP Crit", 126, 314, 108);
-        var testCrime = TestBtn("Test CrimeStat", 240, 314, 112);
-        var testArmIn = TestBtn("Test Armistice In", 12, 348, 130);
-        var testArmOut = TestBtn("Test Armistice Out", 148, 348, 140);
-        var testQt = TestBtn("Test QT Arrival", 294, 348, 120);
-        var testLand = TestBtn("Test Gear Up", 12, 382, 120);
+        var testWarning = TestBtn("Test HP Warn", 12, 342, 108);
+        var testCritical = TestBtn("Test HP Crit", 126, 342, 108);
+        var testCrime = TestBtn("Test CrimeStat", 240, 342, 112);
+        var testArmIn = TestBtn("Test Armistice In", 12, 376, 130);
+        var testArmOut = TestBtn("Test Armistice Out", 148, 376, 140);
+        var testQt = TestBtn("Test QT Arrival", 294, 376, 120);
+        var testLand = TestBtn("Test Gear Up", 12, 410, 120);
         var save = MakeButton("Save Sound Settings", 160, 30);
-        save.Location = new Point(304, 380);
+        save.Location = new Point(304, 408);
 
         var hint = new Label
         {
-            Text = "Test buttons use the current volume slider, even when that alert is off.",
+            Text = "Test buttons use the current mode and volume slider, even when that alert is off.",
             ForeColor = DimFg, Font = new Font("Segoe UI", 8f),
-            Location = new Point(12, 420), Size = new Size(454, 22)
+            Location = new Point(12, 448), Size = new Size(454, 22)
         };
         var note = new Label
         {
-            Text = "Sounds are synthesized here. Nothing is played on the phone.",
+            Text = "Voice callouts and classic tones play on this PC only. Nothing is played on the phone.",
             ForeColor = DimFg, Font = new Font("Segoe UI", 8f),
-            Location = new Point(12, 444), Size = new Size(454, 22)
+            Location = new Point(12, 472), Size = new Size(454, 22)
         };
 
         void Test(PcAlertKind kind, string name)
         {
+            var selectedMode = modeTones.Checked ? PcAlertSoundMode.ClassicTones : PcAlertSoundMode.Voice;
             bool ok;
             lock (_soundLock)
-                ok = PlaySoundLocked(kind, volume.Value, test: true);
+                ok = PlaySoundLocked(kind, volume.Value, selectedMode, test: true);
             message.ForeColor = ok ? DimFg : Color.FromArgb(255, 120, 120);
             message.Text = !ok ? "Could not play sound. Check the Windows audio output device."
                 : volume.Value == 0 ? "Volume is 0%; increase it to hear the test sound."
@@ -302,7 +310,8 @@ public sealed partial class MainForm
                 LandingEnabled = landing.Checked,
                 LandingAltitudeM = (int)landingAlt.Value,
                 LandingCooldownSeconds = (int)landingCd.Value,
-                EventCooldownSeconds = (int)eventCd.Value
+                EventCooldownSeconds = (int)eventCd.Value,
+                SoundMode = modeTones.Checked ? PcAlertSoundMode.ClassicTones : PcAlertSoundMode.Voice
             };
             if (!next.IsValid)
             {
@@ -354,6 +363,7 @@ public sealed partial class MainForm
             Lbl("Gear-up altitude (m)", 12, 212), landingAlt,
             Lbl("Gear cooldown (s)", 280, 212), landingCd,
             Lbl("Other alert cooldown (seconds)", 12, 244), eventCd,
+            Lbl("Alert audio:", 12, 274), modeVoice, modeTones,
             message, testWarning, testCritical, testCrime, testArmIn, testArmOut, testQt, testLand, save, hint, note
         });
         return grp;
